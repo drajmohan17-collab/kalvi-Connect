@@ -1,0 +1,323 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted Main Admin, BEO-1, or BEO-2 role grant managed strictly by Main Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["MAIN_ADMIN", "BEO_1", "BEO_2"] },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "role", "beoZone", "grantedBy", "createdAt"]
+    },
+    "BlockZoneConfig": {
+      "title": "BlockZoneConfig",
+      "description": "Main Admin configuration mapping BEO-1 (Schools 1-50) and BEO-2 (Schools 51-100).",
+      "type": "object",
+      "properties": {
+        "beo1Name": { "type": "string" },
+        "beo1Email": { "type": "string" },
+        "beo1ZoneLabel": { "type": "string" },
+        "beo2Name": { "type": "string" },
+        "beo2Email": { "type": "string" },
+        "beo2ZoneLabel": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["BLOCK_PUBLIC"] },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["beo1Name", "beo1Email", "beo1ZoneLabel", "beo2Name", "beo2Email", "beo2ZoneLabel", "visibility", "ownerId", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Directory profile for Teacher, BEO-1, BEO-2, or Main Admin with permanent school number and approval status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "role": { "type": "string", "enum": ["TEACHER", "BEO_1", "BEO_2", "MAIN_ADMIN"] },
+        "requestedRole": { "type": "string", "enum": ["TEACHER", "BEO_1", "BEO_2"] },
+        "approvalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "assignedBeoEmail": { "type": "string" },
+        "permanentSchoolNo": { "type": "string" },
+        "schoolCode": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "udiseCode": { "type": "string" },
+        "clusterName": { "type": "string" },
+        "designation": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "role", "requestedRole", "approvalStatus", "beoZone", "assignedBeoEmail", "permanentSchoolNo", "schoolCode", "schoolName", "udiseCode", "clusterName", "designation", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII contact details.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "emisId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "phone", "emisId", "createdAt", "updatedAt"]
+    },
+    "School": {
+      "title": "School",
+      "description": "Master record for each of the 100 schools split into BEO_1 (1-50) and BEO_2 (51-100).",
+      "type": "object",
+      "properties": {
+        "schoolCode": { "type": "string" },
+        "permanentSchoolNo": { "type": "string" },
+        "udiseCode": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "schoolNameTa": { "type": "string" },
+        "clusterName": { "type": "string" },
+        "beoZone": { "type": "string", "enum": ["BEO_1", "BEO_2"] },
+        "assignedBeoEmail": { "type": "string" },
+        "schoolType": { "type": "string", "enum": ["PUPS", "PUMS", "GHS", "GHSS"] },
+        "headmasterName": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["BLOCK_PUBLIC"] },
+        "ownerId": { "type": "string" },
+        "studentCount": { "type": "integer" },
+        "teacherCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolCode", "permanentSchoolNo", "udiseCode", "schoolName", "schoolNameTa", "clusterName", "beoZone", "assignedBeoEmail", "schoolType", "headmasterName", "visibility", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Circular": {
+      "title": "Circular",
+      "description": "Official circular broadcast by Main Admin, BEO-1, or BEO-2.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "referenceNo": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["GENERAL", "URGENT", "ACADEMIC", "EXAM", "SCHEME"] },
+        "priority": { "type": "string", "enum": ["NORMAL", "HIGH", "URGENT"] },
+        "audience": { "type": "string", "enum": ["ALL_SCHOOLS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "beoZone", "referenceNo", "title", "body", "category", "priority", "audience", "createdAt", "updatedAt"]
+    },
+    "CircularAck": {
+      "title": "CircularAck",
+      "description": "Concurrent circular read receipt.",
+      "type": "object",
+      "properties": {
+        "circularId": { "type": "string" },
+        "userId": { "type": "string" },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "assignedBeoEmail": { "type": "string" },
+        "schoolCode": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circularId", "userId", "beoZone", "assignedBeoEmail", "schoolCode", "schoolName", "teacherName", "createdAt"]
+    },
+    "TaskAssignment": {
+      "title": "TaskAssignment",
+      "description": "Task assigned to All 100 schools, BEO-1 (50), or BEO-2 (50).",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["ATTENDANCE", "MIDDAY_MEAL", "INFRASTRUCTURE", "ACADEMIC", "EMIS", "SCHEME"] },
+        "dueDate": { "type": "string" },
+        "metricLabel": { "type": "string" },
+        "secondaryMetricLabel": { "type": "string" },
+        "audience": { "type": "string", "enum": ["ALL_SCHOOLS"] },
+        "status": { "type": "string", "enum": ["OPEN", "CLOSED"] },
+        "targetSchoolCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "beoZone", "title", "description", "category", "dueDate", "metricLabel", "secondaryMetricLabel", "audience", "status", "targetSchoolCount", "createdAt", "updatedAt"]
+    },
+    "TaskSubmission": {
+      "title": "TaskSubmission",
+      "description": "Concurrent teacher report submission tagged with BEO zone.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string" },
+        "taskTitle": { "type": "string" },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "assignedBeoEmail": { "type": "string" },
+        "schoolCode": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "udiseCode": { "type": "string" },
+        "clusterName": { "type": "string" },
+        "userId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "reportSummary": { "type": "string" },
+        "metricLabel": { "type": "string" },
+        "metricValue": { "type": "integer" },
+        "secondaryMetricLabel": { "type": "string" },
+        "secondaryMetricValue": { "type": "integer" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "VERIFIED", "NEEDS_REVISION"] },
+        "beoRemarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "taskTitle", "beoZone", "assignedBeoEmail", "schoolCode", "schoolName", "udiseCode", "clusterName", "userId", "teacherName", "reportSummary", "metricLabel", "metricValue", "secondaryMetricLabel", "secondaryMetricValue", "status", "createdAt", "updatedAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Block meeting or training schedule scoped to ALL, BEO_1, or BEO_2.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "title": { "type": "string" },
+        "agenda": { "type": "string" },
+        "meetingType": { "type": "string", "enum": ["MEETING", "TRAINING", "REVIEW"] },
+        "dateText": { "type": "string" },
+        "timeText": { "type": "string" },
+        "venue": { "type": "string" },
+        "audience": { "type": "string", "enum": ["ALL_SCHOOLS"] },
+        "status": { "type": "string", "enum": ["SCHEDULED", "COMPLETED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "beoZone", "title", "agenda", "meetingType", "dateText", "timeText", "venue", "audience", "status", "createdAt", "updatedAt"]
+    },
+    "MeetingRsvp": {
+      "title": "MeetingRsvp",
+      "description": "Teacher attendance confirmation.",
+      "type": "object",
+      "properties": {
+        "meetingId": { "type": "string" },
+        "userId": { "type": "string" },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "assignedBeoEmail": { "type": "string" },
+        "schoolCode": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "attendanceStatus": { "type": "string", "enum": ["CONFIRMED", "ATTENDED", "ABSENT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["meetingId", "userId", "beoZone", "assignedBeoEmail", "schoolCode", "schoolName", "teacherName", "attendanceStatus", "createdAt", "updatedAt"]
+    },
+    "Grievance": {
+      "title": "Grievance",
+      "description": "Teacher grievance routed to their Zone BEO and Main Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "assignedBeoEmail": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "schoolCode": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "category": { "type": "string", "enum": ["SALARY_SERVICE", "INFRASTRUCTURE", "LEAVE_TRANSFER", "ACADEMIC_SUPPORT", "TECHNICAL", "OTHER"] },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "priority": { "type": "string", "enum": ["NORMAL", "HIGH", "URGENT"] },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "beoResponse": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "beoZone", "assignedBeoEmail", "teacherName", "schoolCode", "schoolName", "category", "subject", "description", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Real-time notification event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "targetAudience": { "type": "string", "enum": ["ALL_SCHOOLS", "BEO_ADMIN"] },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "assignedBeoEmail": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["CIRCULAR", "TASK", "SUBMISSION", "GRIEVANCE", "MEETING", "REMINDER", "APPROVAL", "AUDIO_MEET"] },
+        "schoolName": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "senderName", "targetAudience", "beoZone", "assignedBeoEmail", "title", "message", "type", "createdAt"]
+    },
+    "AudioMeetRoom": {
+      "title": "AudioMeetRoom",
+      "description": "Free 4-hour audio conference room with real-time admin controls.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostRole": { "type": "string", "enum": ["MAIN_ADMIN", "BEO_1", "BEO_2"] },
+        "beoZone": { "type": "string", "enum": ["ALL", "BEO_1", "BEO_2"] },
+        "title": { "type": "string" },
+        "agenda": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "joinUrl": { "type": "string" },
+        "maxDurationMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["LIVE", "ENDED"] },
+        "allMuted": { "type": "boolean" },
+        "roomLocked": { "type": "boolean" },
+        "allowUnmute": { "type": "boolean" },
+        "audience": { "type": "string", "enum": ["ALL_SCHOOLS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "hostRole", "beoZone", "title", "agenda", "roomCode", "joinUrl", "maxDurationMinutes", "status", "allMuted", "roomLocked", "allowUnmute", "audience", "createdAt", "updatedAt"]
+    },
+    "AudioMeetParticipant": {
+      "title": "AudioMeetParticipant",
+      "description": "Live participant state inside a 4-hour audio meet room.",
+      "type": "object",
+      "properties": {
+        "meetId": { "type": "string" },
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "schoolCode": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "role": { "type": "string", "enum": ["TEACHER", "BEO_1", "BEO_2", "MAIN_ADMIN"] },
+        "muted": { "type": "boolean" },
+        "handRaised": { "type": "boolean" },
+        "kicked": { "type": "boolean" },
+        "audience": { "type": "string", "enum": ["ALL_SCHOOLS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["meetId", "userId", "fullName", "schoolCode", "schoolName", "role", "muted", "handRaised", "kicked", "audience", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Trusted Main Admin & 2-BEO role registry." },
+    "/block_config/{docId}": { "schema": { "$ref": "#/entities/BlockZoneConfig" }, "description": "Main Admin zone configuration for BEO-1 and BEO-2." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profiles with permanent school number and approval status." },
+    "/users/{userId}/private/{docId}": { "schema": { "$ref": "#/entities/UserPrivateInfo" }, "description": "Isolated PII contact info." },
+    "/schools/{schoolId}": { "schema": { "$ref": "#/entities/School" }, "description": "100 schools split into BEO_1 (1-50) and BEO_2 (51-100)." },
+    "/circulars/{circularId}": { "schema": { "$ref": "#/entities/Circular" }, "description": "BEO & Main Admin circulars." },
+    "/circular_acks/{ackId}": { "schema": { "$ref": "#/entities/CircularAck" }, "description": "Concurrent circular acknowledgements." },
+    "/tasks/{taskId}": { "schema": { "$ref": "#/entities/TaskAssignment" }, "description": "Task assignments scoped to ALL, BEO_1, or BEO_2." },
+    "/task_submissions/{submissionId}": { "schema": { "$ref": "#/entities/TaskSubmission" }, "description": "Concurrent teacher report uploads." },
+    "/meetings/{meetingId}": { "schema": { "$ref": "#/entities/Meeting" }, "description": "Meetings and trainings." },
+    "/meeting_rsvps/{rsvpId}": { "schema": { "$ref": "#/entities/MeetingRsvp" }, "description": "Meeting RSVP confirmations." },
+    "/grievances/{grievanceId}": { "schema": { "$ref": "#/entities/Grievance" }, "description": "Teacher grievances routed to Zone BEO and Main Admin." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "Real-time notifications." },
+    "/audio_meets/{meetId}": { "schema": { "$ref": "#/entities/AudioMeetRoom" }, "description": "Free 4-hour audio conference rooms with admin controls." },
+    "/audio_meet_participants/{participantId}": { "schema": { "$ref": "#/entities/AudioMeetParticipant" }, "description": "Live audio room participants and speaker controls." }
+  }
+}

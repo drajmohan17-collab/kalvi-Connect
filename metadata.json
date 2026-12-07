@@ -1,0 +1,6 @@
+{
+  "name": "Kalvi Connect",
+  "description": "Block Educational Officer (BEO) and 100-school cloud management portal for circulars, concurrent teacher report uploads, non-submitted school tracking, meetings, grievances, and Excel/PDF exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,671 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'drajmohan17@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    // Zero-DB-read helper safe for `allow list` to scope BEO-1 (1-50) & BEO-2 (51-100)
+    function isAssignedBeoFor(data) {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             ('assignedBeoEmail' in data) &&
+             data.assignedBeoEmail is string &&
+             data.assignedBeoEmail.size() > 0 &&
+             data.assignedBeoEmail == request.auth.token.email;
+    }
+
+    // Single-document RBAC helpers (used ONLY in get/create/update/delete, NEVER in allow list)
+    function isMainAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() &&
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'MAIN_ADMIN');
+    }
+
+    function isAnyAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isZoneBeoFor(zone) {
+      return isMainAdmin() ||
+             (isSignedIn() &&
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.beoZone == zone);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidAdminRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             data.role in ['MAIN_ADMIN', 'BEO_1', 'BEO_2'] &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBlockZoneConfig(data) {
+      return data.beo1Name is string && data.beo1Name.size() >= 1 && data.beo1Name.size() <= 120 &&
+             data.beo1Email is string && data.beo1Email.size() <= 150 &&
+             data.beo1ZoneLabel is string && data.beo1ZoneLabel.size() >= 1 && data.beo1ZoneLabel.size() <= 120 &&
+             data.beo2Name is string && data.beo2Name.size() >= 1 && data.beo2Name.size() <= 120 &&
+             data.beo2Email is string && data.beo2Email.size() <= 150 &&
+             data.beo2ZoneLabel is string && data.beo2ZoneLabel.size() >= 1 && data.beo2ZoneLabel.size() <= 120 &&
+             data.visibility == 'BLOCK_PUBLIC' &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.role in ['TEACHER', 'BEO_1', 'BEO_2', 'MAIN_ADMIN'] &&
+             data.requestedRole in ['TEACHER', 'BEO_1', 'BEO_2'] &&
+             data.approvalStatus in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.assignedBeoEmail is string && data.assignedBeoEmail.size() <= 150 &&
+             data.permanentSchoolNo is string && data.permanentSchoolNo.size() >= 1 && data.permanentSchoolNo.size() <= 40 &&
+             data.schoolCode is string && data.schoolCode.size() >= 1 && data.schoolCode.size() <= 30 &&
+             data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200 &&
+             data.udiseCode is string && data.udiseCode.size() <= 30 &&
+             data.clusterName is string && data.clusterName.size() <= 80 &&
+             data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 80 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 150 &&
+             data.phone is string && data.phone.size() <= 25 &&
+             data.emisId is string && data.emisId.size() <= 40 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSchool(data) {
+      return data.schoolCode is string && data.schoolCode.size() >= 2 && data.schoolCode.size() <= 30 &&
+             data.permanentSchoolNo is string && data.permanentSchoolNo.size() >= 2 && data.permanentSchoolNo.size() <= 40 &&
+             data.udiseCode is string && data.udiseCode.size() >= 4 && data.udiseCode.size() <= 30 &&
+             data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 200 &&
+             data.schoolNameTa is string && data.schoolNameTa.size() >= 1 && data.schoolNameTa.size() <= 200 &&
+             data.clusterName is string && data.clusterName.size() >= 1 && data.clusterName.size() <= 80 &&
+             data.beoZone in ['BEO_1', 'BEO_2'] &&
+             data.assignedBeoEmail is string && data.assignedBeoEmail.size() <= 150 &&
+             data.schoolType in ['PUPS', 'PUMS', 'GHS', 'GHSS'] &&
+             data.headmasterName is string && data.headmasterName.size() <= 120 &&
+             data.visibility == 'BLOCK_PUBLIC' &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             (!('studentCount' in data) || (data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 10000)) &&
+             (!('teacherCount' in data) || (data.teacherCount is int && data.teacherCount >= 0 && data.teacherCount <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCircular(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.referenceNo is string && data.referenceNo.size() >= 1 && data.referenceNo.size() <= 60 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 5000 &&
+             data.category in ['GENERAL', 'URGENT', 'ACADEMIC', 'EXAM', 'SCHEME'] &&
+             data.priority in ['NORMAL', 'HIGH', 'URGENT'] &&
+             data.audience == 'ALL_SCHOOLS' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCircularAck(data) {
+      return data.circularId is string && data.circularId.size() >= 1 && data.circularId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.assignedBeoEmail is string && data.assignedBeoEmail.size() <= 150 &&
+             data.schoolCode is string && data.schoolCode.size() >= 1 && data.schoolCode.size() <= 30 &&
+             data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 120 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidTask(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 3000 &&
+             data.category in ['ATTENDANCE', 'MIDDAY_MEAL', 'INFRASTRUCTURE', 'ACADEMIC', 'EMIS', 'SCHEME'] &&
+             data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 40 &&
+             data.metricLabel is string && data.metricLabel.size() >= 1 && data.metricLabel.size() <= 80 &&
+             data.secondaryMetricLabel is string && data.secondaryMetricLabel.size() <= 80 &&
+             data.audience == 'ALL_SCHOOLS' &&
+             data.status in ['OPEN', 'CLOSED'] &&
+             data.targetSchoolCount is int && data.targetSchoolCount >= 1 && data.targetSchoolCount <= 500 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSubmission(data) {
+      return data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128 &&
+             data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 200 &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.assignedBeoEmail is string && data.assignedBeoEmail.size() <= 150 &&
+             data.schoolCode is string && data.schoolCode.size() >= 1 && data.schoolCode.size() <= 30 &&
+             data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200 &&
+             data.udiseCode is string && data.udiseCode.size() <= 30 &&
+             data.clusterName is string && data.clusterName.size() <= 80 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 120 &&
+             data.reportSummary is string && data.reportSummary.size() >= 1 && data.reportSummary.size() <= 3000 &&
+             data.metricLabel is string && data.metricLabel.size() >= 1 && data.metricLabel.size() <= 80 &&
+             data.metricValue is int && data.metricValue >= 0 && data.metricValue <= 1000000 &&
+             data.secondaryMetricLabel is string && data.secondaryMetricLabel.size() <= 80 &&
+             data.secondaryMetricValue is int && data.secondaryMetricValue >= 0 && data.secondaryMetricValue <= 1000000 &&
+             data.status in ['SUBMITTED', 'VERIFIED', 'NEEDS_REVISION'] &&
+             (!('beoRemarks' in data) || (data.beoRemarks is string && data.beoRemarks.size() <= 1000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMeeting(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+             data.agenda is string && data.agenda.size() >= 2 && data.agenda.size() <= 3000 &&
+             data.meetingType in ['MEETING', 'TRAINING', 'REVIEW'] &&
+             data.dateText is string && data.dateText.size() >= 4 && data.dateText.size() <= 40 &&
+             data.timeText is string && data.timeText.size() >= 2 && data.timeText.size() <= 40 &&
+             data.venue is string && data.venue.size() >= 2 && data.venue.size() <= 200 &&
+             data.audience == 'ALL_SCHOOLS' &&
+             data.status in ['SCHEDULED', 'COMPLETED', 'CANCELLED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMeetingRsvp(data) {
+      return data.meetingId is string && data.meetingId.size() >= 1 && data.meetingId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.assignedBeoEmail is string && data.assignedBeoEmail.size() <= 150 &&
+             data.schoolCode is string && data.schoolCode.size() >= 1 && data.schoolCode.size() <= 30 &&
+             data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 120 &&
+             data.attendanceStatus in ['CONFIRMED', 'ATTENDED', 'ABSENT'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGrievance(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.assignedBeoEmail is string && data.assignedBeoEmail.size() <= 150 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 120 &&
+             data.schoolCode is string && data.schoolCode.size() >= 1 && data.schoolCode.size() <= 30 &&
+             data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200 &&
+             data.category in ['SALARY_SERVICE', 'INFRASTRUCTURE', 'LEAVE_TRANSFER', 'ACADEMIC_SUPPORT', 'TECHNICAL', 'OTHER'] &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 3000 &&
+             data.priority in ['NORMAL', 'HIGH', 'URGENT'] &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             (!('beoResponse' in data) || (data.beoResponse is string && data.beoResponse.size() <= 2000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+             data.targetAudience in ['ALL_SCHOOLS', 'BEO_ADMIN'] &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.assignedBeoEmail is string && data.assignedBeoEmail.size() <= 150 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1500 &&
+             data.type in ['CIRCULAR', 'TASK', 'SUBMISSION', 'GRIEVANCE', 'MEETING', 'REMINDER', 'APPROVAL', 'AUDIO_MEET'] &&
+             (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() <= 200)) &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAudioMeet(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 120 &&
+             data.hostRole in ['MAIN_ADMIN', 'BEO_1', 'BEO_2'] &&
+             data.beoZone in ['ALL', 'BEO_1', 'BEO_2'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+             data.agenda is string && data.agenda.size() >= 1 && data.agenda.size() <= 2000 &&
+             data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 60 &&
+             data.joinUrl is string && data.joinUrl.size() >= 10 && data.joinUrl.size() <= 500 &&
+             data.maxDurationMinutes is int && data.maxDurationMinutes >= 15 && data.maxDurationMinutes <= 240 &&
+             data.status in ['LIVE', 'ENDED'] &&
+             data.allMuted is bool &&
+             data.roomLocked is bool &&
+             data.allowUnmute is bool &&
+             data.audience == 'ALL_SCHOOLS' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAudioParticipant(data) {
+      return data.meetId is string && data.meetId.size() >= 1 && data.meetId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.schoolCode is string && data.schoolCode.size() >= 1 && data.schoolCode.size() <= 30 &&
+             data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200 &&
+             data.role in ['TEACHER', 'BEO_1', 'BEO_2', 'MAIN_ADMIN'] &&
+             data.muted is bool &&
+             data.handRaised is bool &&
+             data.kicked is bool &&
+             data.audience == 'ALL_SCHOOLS' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Trusted Admin / BEO-1 / BEO-2 role registry (writable ONLY by Main Admin)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isOwner(adminUid) || isMainAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isSignedIn() && isValidId(adminUid) &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().keys().hasAll(['userId', 'email', 'role', 'beoZone', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'role', 'beoZone', 'grantedBy', 'createdAt']) &&
+                       isMainAdmin();
+      allow update: if isSignedIn() && isValidId(adminUid) &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isMainAdmin() &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'beoZone', 'grantedBy']);
+      allow delete: if isSignedIn() && isValidId(adminUid) && isMainAdmin();
+    }
+
+    // 2. Block Zone Config (BEO-1 & BEO-2 assignments managed by Main Admin)
+    match /block_config/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && (resource.data.visibility == 'BLOCK_PUBLIC' || isMainAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.visibility == 'BLOCK_PUBLIC');
+      allow create: if isSignedIn() && isValidId(docId) &&
+                       isValidBlockZoneConfig(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['beo1Name', 'beo1Email', 'beo1ZoneLabel', 'beo2Name', 'beo2Email', 'beo2ZoneLabel', 'visibility', 'ownerId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['beo1Name', 'beo1Email', 'beo1ZoneLabel', 'beo2Name', 'beo2Email', 'beo2ZoneLabel', 'visibility', 'ownerId', 'createdAt', 'updatedAt']) &&
+                       isMainAdmin();
+      allow update: if isSignedIn() && isValidId(docId) &&
+                       isValidBlockZoneConfig(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isMainAdmin() &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['beo1Name', 'beo1Email', 'beo1ZoneLabel', 'beo2Name', 'beo2Email', 'beo2ZoneLabel', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(docId) && isMainAdmin();
+    }
+
+    // 3. Users profiles (with permanent school code & BEO/Main Admin approval gate)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isMainAdmin() || isZoneBeoFor(resource.data.beoZone));
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && (resource.data.userId == request.auth.uid || isAssignedBeoFor(resource.data)));
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'role', 'requestedRole', 'approvalStatus', 'beoZone', 'assignedBeoEmail', 'permanentSchoolNo', 'schoolCode', 'schoolName', 'udiseCode', 'clusterName', 'designation', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'role', 'requestedRole', 'approvalStatus', 'beoZone', 'assignedBeoEmail', 'permanentSchoolNo', 'schoolCode', 'schoolName', 'udiseCode', 'clusterName', 'designation', 'photoUrl', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       (
+                         isMainAdmin() ||
+                         (incoming().role == 'TEACHER' && incoming().approvalStatus == 'PENDING')
+                       );
+
+      allow update: if isSignedIn() && isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isMainAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'requestedRole', 'approvalStatus', 'beoZone', 'assignedBeoEmail', 'permanentSchoolNo', 'schoolCode', 'schoolName', 'udiseCode', 'clusterName', 'designation', 'photoUrl', 'updatedAt'])
+                         ) ||
+                         (
+                           // Zone BEO can approve/reject TEACHERS in their own 50-school zone, never escalate role
+                           isZoneBeoFor(existing().beoZone) &&
+                           existing().role == 'TEACHER' &&
+                           incoming().role == 'TEACHER' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'updatedAt'])
+                         ) ||
+                         (
+                           // Owner can update profile details (re-submitting permanentSchoolNo if rejected/pending), never self-approve or escalate role
+                           isOwner(userId) &&
+                           incoming().role == existing().role &&
+                           incoming().approvalStatus == existing().approvalStatus &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'requestedRole', 'beoZone', 'assignedBeoEmail', 'permanentSchoolNo', 'schoolCode', 'schoolName', 'udiseCode', 'clusterName', 'designation', 'photoUrl', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isMainAdmin());
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(docId) && (isOwner(userId) || isAnyAdmin());
+        allow list: if isOwner(userId) || isBootstrappedAdmin();
+        allow create: if isSignedIn() && isValidId(docId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'email', 'phone', 'emisId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'phone', 'emisId', 'createdAt', 'updatedAt']) &&
+                         isValidUserPrivateInfo(incoming());
+        allow update: if isSignedIn() && isValidId(docId) &&
+                         isValidUserPrivateInfo(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           isMainAdmin() ||
+                           (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'emisId', 'updatedAt']))
+                         );
+        allow delete: if isSignedIn() && isValidId(docId) && (isOwner(userId) || isMainAdmin());
+      }
+    }
+
+    // 4. Master registry of 100 schools (50 in BEO_1 + 50 in BEO_2)
+    match /schools/{schoolId} {
+      allow get: if isSignedIn() && isValidId(schoolId) && (resource.data.visibility == 'BLOCK_PUBLIC' || isAnyAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.visibility == 'BLOCK_PUBLIC');
+
+      allow create: if isSignedIn() && isValidId(schoolId) &&
+                       isValidSchool(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['schoolCode', 'permanentSchoolNo', 'udiseCode', 'schoolName', 'schoolNameTa', 'clusterName', 'beoZone', 'assignedBeoEmail', 'schoolType', 'headmasterName', 'visibility', 'ownerId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['schoolCode', 'permanentSchoolNo', 'udiseCode', 'schoolName', 'schoolNameTa', 'clusterName', 'beoZone', 'assignedBeoEmail', 'schoolType', 'headmasterName', 'visibility', 'ownerId', 'studentCount', 'teacherCount', 'createdAt', 'updatedAt']) &&
+                       isZoneBeoFor(incoming().beoZone);
+
+      allow update: if isSignedIn() && isValidId(schoolId) &&
+                       isValidSchool(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isZoneBeoFor(existing().beoZone) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['schoolCode', 'permanentSchoolNo', 'udiseCode', 'schoolName', 'schoolNameTa', 'clusterName', 'beoZone', 'assignedBeoEmail', 'schoolType', 'headmasterName', 'studentCount', 'teacherCount', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(schoolId) && isMainAdmin();
+    }
+
+    // 5. BEO & Main Admin Circulars
+    match /circulars/{circularId} {
+      allow get: if isSignedIn() && isValidId(circularId) && (resource.data.audience == 'ALL_SCHOOLS' || isAnyAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.audience == 'ALL_SCHOOLS');
+
+      allow create: if isSignedIn() && isValidId(circularId) &&
+                       isValidCircular(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'beoZone', 'referenceNo', 'title', 'body', 'category', 'priority', 'audience', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'beoZone', 'referenceNo', 'title', 'body', 'category', 'priority', 'audience', 'createdAt', 'updatedAt']) &&
+                       isZoneBeoFor(incoming().beoZone);
+
+      allow update: if isSignedIn() && isValidId(circularId) &&
+                       isValidCircular(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isZoneBeoFor(existing().beoZone) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['beoZone', 'referenceNo', 'title', 'body', 'category', 'priority', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(circularId) && isZoneBeoFor(existing().beoZone);
+    }
+
+    // 6. Circular Acknowledgements
+    match /circular_acks/{ackId} {
+      allow get: if isSignedIn() && isValidId(ackId) && (resource.data.userId == request.auth.uid || isZoneBeoFor(resource.data.beoZone));
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.userId == request.auth.uid || isAssignedBeoFor(resource.data));
+
+      allow create: if isSignedIn() && isValidId(ackId) &&
+                       isValidCircularAck(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['circularId', 'userId', 'beoZone', 'assignedBeoEmail', 'schoolCode', 'schoolName', 'teacherName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['circularId', 'userId', 'beoZone', 'assignedBeoEmail', 'schoolCode', 'schoolName', 'teacherName', 'createdAt']) &&
+                       exists(/databases/$(database)/documents/circulars/$(incoming().circularId));
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(ackId) && isMainAdmin();
+    }
+
+    // 7. Task Assignments
+    match /tasks/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId) && (resource.data.audience == 'ALL_SCHOOLS' || isAnyAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.audience == 'ALL_SCHOOLS');
+
+      allow create: if isSignedIn() && isValidId(taskId) &&
+                       isValidTask(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'beoZone', 'title', 'description', 'category', 'dueDate', 'metricLabel', 'secondaryMetricLabel', 'audience', 'status', 'targetSchoolCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'beoZone', 'title', 'description', 'category', 'dueDate', 'metricLabel', 'secondaryMetricLabel', 'audience', 'status', 'targetSchoolCount', 'createdAt', 'updatedAt']) &&
+                       isZoneBeoFor(incoming().beoZone);
+
+      allow update: if isSignedIn() && isValidId(taskId) &&
+                       isValidTask(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isZoneBeoFor(existing().beoZone) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['beoZone', 'title', 'description', 'category', 'dueDate', 'metricLabel', 'secondaryMetricLabel', 'status', 'targetSchoolCount', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(taskId) && isZoneBeoFor(existing().beoZone);
+    }
+
+    // 8. Concurrent Task Submissions
+    match /task_submissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId) && (resource.data.userId == request.auth.uid || isZoneBeoFor(resource.data.beoZone));
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.userId == request.auth.uid || isAssignedBeoFor(resource.data));
+
+      allow create: if isSignedIn() && isValidId(submissionId) &&
+                       isValidSubmission(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'SUBMITTED' &&
+                       incoming().keys().hasAll(['taskId', 'taskTitle', 'beoZone', 'assignedBeoEmail', 'schoolCode', 'schoolName', 'udiseCode', 'clusterName', 'userId', 'teacherName', 'reportSummary', 'metricLabel', 'metricValue', 'secondaryMetricLabel', 'secondaryMetricValue', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['taskId', 'taskTitle', 'beoZone', 'assignedBeoEmail', 'schoolCode', 'schoolName', 'udiseCode', 'clusterName', 'userId', 'teacherName', 'reportSummary', 'metricLabel', 'metricValue', 'secondaryMetricLabel', 'secondaryMetricValue', 'status', 'beoRemarks', 'createdAt', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/tasks/$(incoming().taskId));
+
+      allow update: if isSignedIn() && isValidId(submissionId) &&
+                       isValidSubmission(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().taskId == existing().taskId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isZoneBeoFor(existing().beoZone) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'beoRemarks', 'reportSummary', 'metricValue', 'secondaryMetricValue', 'updatedAt'])
+                         ) ||
+                         (
+                           resource.data.userId == request.auth.uid &&
+                           existing().status != 'VERIFIED' &&
+                           incoming().status == 'SUBMITTED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reportSummary', 'metricLabel', 'metricValue', 'secondaryMetricLabel', 'secondaryMetricValue', 'status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(submissionId) && isMainAdmin();
+    }
+
+    // 9. Meetings & Trainings
+    match /meetings/{meetingId} {
+      allow get: if isSignedIn() && isValidId(meetingId) && (resource.data.audience == 'ALL_SCHOOLS' || isAnyAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.audience == 'ALL_SCHOOLS');
+
+      allow create: if isSignedIn() && isValidId(meetingId) &&
+                       isValidMeeting(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'beoZone', 'title', 'agenda', 'meetingType', 'dateText', 'timeText', 'venue', 'audience', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'beoZone', 'title', 'agenda', 'meetingType', 'dateText', 'timeText', 'venue', 'audience', 'status', 'createdAt', 'updatedAt']) &&
+                       isZoneBeoFor(incoming().beoZone);
+
+      allow update: if isSignedIn() && isValidId(meetingId) &&
+                       isValidMeeting(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isZoneBeoFor(existing().beoZone) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['beoZone', 'title', 'agenda', 'meetingType', 'dateText', 'timeText', 'venue', 'status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(meetingId) && isZoneBeoFor(existing().beoZone);
+    }
+
+    // 10. Meeting RSVPs
+    match /meeting_rsvps/{rsvpId} {
+      allow get: if isSignedIn() && isValidId(rsvpId) && (resource.data.userId == request.auth.uid || isZoneBeoFor(resource.data.beoZone));
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.userId == request.auth.uid || isAssignedBeoFor(resource.data));
+
+      allow create: if isSignedIn() && isValidId(rsvpId) &&
+                       isValidMeetingRsvp(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().attendanceStatus == 'CONFIRMED' &&
+                       incoming().keys().hasAll(['meetingId', 'userId', 'beoZone', 'assignedBeoEmail', 'schoolCode', 'schoolName', 'teacherName', 'attendanceStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['meetingId', 'userId', 'beoZone', 'assignedBeoEmail', 'schoolCode', 'schoolName', 'teacherName', 'attendanceStatus', 'createdAt', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/meetings/$(incoming().meetingId));
+
+      allow update: if isSignedIn() && isValidId(rsvpId) &&
+                       isValidMeetingRsvp(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().meetingId == existing().meetingId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isZoneBeoFor(existing().beoZone) && incoming().diff(existing()).affectedKeys().hasOnly(['attendanceStatus', 'updatedAt'])) ||
+                         (resource.data.userId == request.auth.uid && existing().attendanceStatus != 'ATTENDED' && incoming().attendanceStatus == 'CONFIRMED' && incoming().diff(existing()).affectedKeys().hasOnly(['attendanceStatus', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(rsvpId) && isMainAdmin();
+    }
+
+    // 11. Teacher Grievances
+    match /grievances/{grievanceId} {
+      allow get: if isSignedIn() && isValidId(grievanceId) && (resource.data.userId == request.auth.uid || isZoneBeoFor(resource.data.beoZone));
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.userId == request.auth.uid || isAssignedBeoFor(resource.data));
+
+      allow create: if isSignedIn() && isValidId(grievanceId) &&
+                       isValidGrievance(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['userId', 'beoZone', 'assignedBeoEmail', 'teacherName', 'schoolCode', 'schoolName', 'category', 'subject', 'description', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'beoZone', 'assignedBeoEmail', 'teacherName', 'schoolCode', 'schoolName', 'category', 'subject', 'description', 'priority', 'status', 'beoResponse', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(grievanceId) &&
+                       isValidGrievance(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isZoneBeoFor(existing().beoZone) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'beoResponse', 'priority', 'updatedAt'])) ||
+                         (resource.data.userId == request.auth.uid && existing().status == 'OPEN' && incoming().status == 'OPEN' && incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'description', 'priority', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(grievanceId) && isMainAdmin();
+    }
+
+    // 12. Real-time Notifications
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (resource.data.targetAudience == 'ALL_SCHOOLS' || resource.data.userId == request.auth.uid || isZoneBeoFor(resource.data.beoZone));
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.targetAudience == 'ALL_SCHOOLS' || isAssignedBeoFor(resource.data));
+
+      allow create: if isSignedIn() && isValidId(notificationId) &&
+                       isValidNotification(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'senderName', 'targetAudience', 'beoZone', 'assignedBeoEmail', 'title', 'message', 'type', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'senderName', 'targetAudience', 'beoZone', 'assignedBeoEmail', 'title', 'message', 'type', 'schoolName', 'referenceId', 'createdAt']) &&
+                       (isAnyAdmin() || incoming().targetAudience == 'BEO_ADMIN');
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(notificationId) && isMainAdmin();
+    }
+
+    // 13. Free 4-Hour Audio Meet Rooms with Admin Controls
+    match /audio_meets/{meetId} {
+      allow get: if isSignedIn() && isValidId(meetId) && (resource.data.audience == 'ALL_SCHOOLS' || isAnyAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.audience == 'ALL_SCHOOLS');
+
+      allow create: if isSignedIn() && isValidId(meetId) &&
+                       isValidAudioMeet(incoming()) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().keys().hasAll(['hostId', 'hostName', 'hostRole', 'beoZone', 'title', 'agenda', 'roomCode', 'joinUrl', 'maxDurationMinutes', 'status', 'allMuted', 'roomLocked', 'allowUnmute', 'audience', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['hostId', 'hostName', 'hostRole', 'beoZone', 'title', 'agenda', 'roomCode', 'joinUrl', 'maxDurationMinutes', 'status', 'allMuted', 'roomLocked', 'allowUnmute', 'audience', 'createdAt', 'updatedAt']) &&
+                       isZoneBeoFor(incoming().beoZone);
+
+      allow update: if isSignedIn() && isValidId(meetId) &&
+                       isValidAudioMeet(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isMainAdmin() ||
+                         (isZoneBeoFor(existing().beoZone) && existing().hostId == request.auth.uid)
+                       ) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'agenda', 'status', 'allMuted', 'roomLocked', 'allowUnmute', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(meetId) && isMainAdmin();
+    }
+
+    // 14. Audio Meet Live Participants (Admin Mute, Lock, Raise Hand, Kick)
+    match /audio_meet_participants/{participantId} {
+      allow get: if isSignedIn() && isValidId(participantId) && (resource.data.audience == 'ALL_SCHOOLS' || isAnyAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || resource.data.audience == 'ALL_SCHOOLS');
+
+      allow create: if isSignedIn() && isValidId(participantId) &&
+                       isValidAudioParticipant(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().kicked == false &&
+                       incoming().keys().hasAll(['meetId', 'userId', 'fullName', 'schoolCode', 'schoolName', 'role', 'muted', 'handRaised', 'kicked', 'audience', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['meetId', 'userId', 'fullName', 'schoolCode', 'schoolName', 'role', 'muted', 'handRaised', 'kicked', 'audience', 'createdAt', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/audio_meets/$(incoming().meetId)) &&
+                       get(/databases/$(database)/documents/audio_meets/$(incoming().meetId)).data.status == 'LIVE' &&
+                       (
+                         isAnyAdmin() ||
+                         get(/databases/$(database)/documents/audio_meets/$(incoming().meetId)).data.roomLocked == false
+                       );
+
+      allow update: if isSignedIn() && isValidId(participantId) &&
+                       isValidAudioParticipant(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().meetId == existing().meetId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isAnyAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['muted', 'handRaised', 'kicked', 'updatedAt'])
+                         ) ||
+                         (
+                           resource.data.userId == request.auth.uid &&
+                           existing().kicked == false &&
+                           incoming().kicked == false &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['muted', 'handRaised', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(participantId) && (resource.data.userId == request.auth.uid || isAnyAdmin());
+    }
+  }
+}
